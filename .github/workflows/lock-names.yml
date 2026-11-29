@@ -1,0 +1,49 @@
+# يقفل الأسماء الجديدة لويدجت «اسمك بالخط العربي» ويضعها في فرع calendar-content (قائمة names2).
+# اسم جديد: ضع في names-inbox/ صورة <key>.png (حبر أبيض على شفاف) وملف <key>.txt فيه الاسم بالعربية.
+# يحتاج السر NAMES_KEY (مفتاح الأسماء المحمية كما في صفحة المشرف) في إعدادات المستودع.
+name: lock-names
+on:
+  push:
+    branches: [main]
+    paths: ["names-inbox/**", ".github/workflows/lock-names.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: lock-names
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: calendar-content
+          path: content
+      - name: Lock the names
+        env:
+          NAMES_KEY: ${{ secrets.NAMES_KEY }}
+        run: |
+          if [ ${#NAMES_KEY} -ne 64 ]; then echo "::error::أضف السر NAMES_KEY (64 حرفًا) في Settings → Secrets → Actions ثم أعد التشغيل"; exit 1; fi
+          pip install -q pillow cryptography
+          umask 077; printf '%s' "$NAMES_KEY" > "$RUNNER_TEMP/names.key"
+          n=0
+          for png in names-inbox/*.png; do
+            [ -f "$png" ] || continue
+            k=$(basename "$png" .png); label=$(head -n1 "names-inbox/$k.txt")
+            python3 - "$k" <<'PY'
+          import json,sys,os
+          k=sys.argv[1]; os.chdir('content')
+          w=json.load(open('c/widgets.json',encoding='utf-8')); w['names']=[e for e in w.get('names',[]) if e[0]!=k]
+          json.dump(w,open('c/widgets.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+          m=json.load(open('manifest.json',encoding='utf-8')); m['files'].pop('img/nm_'+k+'.png',None)
+          json.dump(m,open('manifest.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+          if os.path.exists('img/nm_'+k+'.png'): os.remove('img/nm_'+k+'.png')
+          PY
+            python3 tools/names-lock.py content "$RUNNER_TEMP/names.key" content "$k" "$label" "$png"
+            git rm -q "$png" "names-inbox/$k.txt"; n=$((n+1))
+          done
+          rm -f "$RUNNER_TEMP/names.key"
+          [ $n -gt 0 ] || { echo "لا أسماء جديدة"; exit 0; }
+          git config --global user.name "lock-names"; git config --global user.email "actions@github.com"
+          cd content && git add -A && git commit -qm "أسماء محمية جديدة ($n)" && git push origin calendar-content && cd ..
+          git commit -qm "names-inbox: أُقفلت الأسماء ($n)" && git push origin main
