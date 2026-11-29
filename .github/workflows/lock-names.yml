@@ -25,6 +25,8 @@ jobs:
         run: |
           if [ ${#NAMES_KEY} -ne 64 ]; then echo "::error::أضف السر NAMES_KEY (64 حرفًا) في Settings → Secrets → Actions ثم أعد التشغيل"; exit 1; fi
           pip install -q pillow cryptography
+          fp=$(printf '%s' "$NAMES_KEY" | tr 'A-F' 'a-f' | xxd -r -p | sha256sum | cut -c1-16)
+          if [ "$fp" != "6cd971acc2d374af" ]; then echo "::error::NAMES_KEY ليس مفتاح الأسماء الصحيح (انسخه من صفحة المشرف)"; exit 1; fi
           umask 077; printf '%s' "$NAMES_KEY" > "$RUNNER_TEMP/names.key"
           n=0
           for png in names-inbox/*.png; do
