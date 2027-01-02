@@ -1,0 +1,2 @@
+U^2-Net (u2netp) model: (c) Xuebin Qin et al., Apache License 2.0. https://github.com/xuebinqin/U-2-Net
+ONNX Runtime Web 1.16.3: (c) Microsoft, MIT License. https://github.com/microsoft/onnxruntime
